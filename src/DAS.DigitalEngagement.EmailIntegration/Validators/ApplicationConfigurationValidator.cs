@@ -20,6 +20,7 @@ namespace DAS.DigitalEngagement.EmailIntegration.Validators
             ValidateDataMart(options.DataMart, failures);
             ValidateConnectionString(options.ConnectionString, failures);
             ValidateEmailMarketingApi(options.EmailMarketingApi, failures);
+            ValidateSubAccountIds(options.EmailMarketingApi?.SubAccountIds, failures);
 
             return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
         }
@@ -81,6 +82,27 @@ namespace DAS.DigitalEngagement.EmailIntegration.Validators
                 failures.Add("EmailMarketingApi.ApiRetryCount: required and cannot be Zero.");
             if (emailMarketingApi.ChunkSizeKB == 0)
                 failures.Add("EmailMarketingApi.ChunkSizeKB: required and cannot be Zero.");
+            if (emailMarketingApi.PageSize <= 0)
+                failures.Add("EmailMarketingApi.PageSize: required and must be greater than zero.");
+            if (emailMarketingApi.ApiFilterBatchSize <= 0)
+                failures.Add("EmailMarketingApi.ApiFilterBatchSize: required and must be greater than zero.");
+            if (emailMarketingApi.SendContactFilterBatchSize <= 0)
+                failures.Add("EmailMarketingApi.SendContactFilterBatchSize: required and must be greater than zero.");
+            if (emailMarketingApi.SqlWriteBatchSize <= 0)
+                failures.Add("EmailMarketingApi.SqlWriteBatchSize: required and must be greater than zero.");
+            if (emailMarketingApi.SendRetrievalLookbackDays is <= 0)
+                failures.Add("EmailMarketingApi.SendRetrievalLookbackDays: when configured, value must be greater than zero.");
+            if (emailMarketingApi.SendRetrievalLookbackDays is int retrievalDays && retrievalDays < emailMarketingApi.ImportWindowDays)
+                failures.Add("EmailMarketingApi.SendRetrievalLookbackDays: must be greater than or equal to ImportWindowDays.");
+        }
+
+        private void ValidateSubAccountIds(int[]? subAccountIds, List<string> failures)
+        {
+            if (subAccountIds == null || subAccountIds.Length == 0)
+                return;
+
+            if (subAccountIds.Any(id => id <= 0))
+                failures.Add("SubAccountIds: all IDs must be greater than zero.");
         }
 
         private void AddIfNullOrWhiteSpace(string? value, string message, List<string> failures)

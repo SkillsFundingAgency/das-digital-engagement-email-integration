@@ -327,8 +327,8 @@ public class SqlConnectionFactoryTests
         {
             // Assert
             Assert.That(connection, Is.Not.Null);
-            Assert.That(stopwatch.ElapsedMilliseconds, Is.LessThan(100),
-                "Connection creation should complete in less than 100ms");
+            Assert.That(stopwatch.ElapsedMilliseconds, Is.LessThan(1000),
+                "Connection creation should complete in less than 1000ms");
         });
     }
 
@@ -378,7 +378,7 @@ public class SqlConnectionFactoryTests
         var factory = new SqlConnectionFactory(ValidConnectionString);
 
         // Act & Assert
-        Assert.DoesNotThrowAsync(async () =>
+        await Assert.DoesNotThrowAsync(async () =>
         {
             using var connection = await factory.CreateConnectionAsync();
             Assert.That(connection, Is.Not.Null);

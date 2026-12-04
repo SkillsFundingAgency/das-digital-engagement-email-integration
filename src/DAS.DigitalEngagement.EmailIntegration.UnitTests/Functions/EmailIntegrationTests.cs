@@ -47,11 +47,6 @@ namespace DAS.DigitalEngagement.EmailIntegration.UnitTests.Functions
                         FieldMapping = "TestFieldMapping",
                         TemplatedUploadId = TemplatedUploadIds
                     }
-                },
-                GovNotifyConfiguration = new GovNotifyConfiguration
-                {
-                    MonitoringReportTemplateId = "TestTemplateId",
-                    RecipientEmailAddresses = new List<string> { "test@example.com" }
                 }
             };
             _sut = new Integration.EmailIntegration(_loggerMock.Object, _importDataMartHandlerMock.Object, _configuration, _reportServiceMock.Object);
@@ -141,7 +136,7 @@ namespace DAS.DigitalEngagement.EmailIntegration.UnitTests.Functions
         }
 
         [Test]
-        public async Task RunAsync_CallsSaveReportToBlobAndNotifyAsync_OnSuccess()
+        public async Task RunAsync_CallsSaveReportToBlobAsync_OnSuccess()
         {
             // Arrange
             var timerInfo = new TimerInfo();
@@ -153,13 +148,13 @@ namespace DAS.DigitalEngagement.EmailIntegration.UnitTests.Functions
                 TotalRecordsFromDb = 100,
                 BatchResults = new List<BatchResultDetail>()
             };
-            
+
             var expectedReport = "test report content";
-            
+
             _importDataMartHandlerMock
                 .Setup(h => h.Handle(_configuration.DataMart))
                 .ReturnsAsync(importSummary);
-            
+
             _reportServiceMock
                 .Setup(r => r.CreateImportSummaryReport(importSummary))
                 .Returns(expectedReport);
@@ -169,20 +164,19 @@ namespace DAS.DigitalEngagement.EmailIntegration.UnitTests.Functions
 
             // Assert
             _reportServiceMock.Verify(
-                r => r.SaveReportToBlobAndNotifyAsync(
+                r => r.SaveReportToBlobAsync(
                     expectedReport,
-                    It.Is<string>(s => s.StartsWith("Data-Mart/Lead/Import-")),
-                    "Email Integration"),
+                    It.Is<string>(s => s.StartsWith("Data-Mart/Lead/Import-"))),
                 Times.Once);
         }
 
         [Test]
-        public async Task RunAsync_CallsSaveReportToBlobAndNotifyAsync_OnFailure()
+        public async Task RunAsync_CallsSaveReportToBlobAsync_OnFailure()
         {
             // Arrange
             var timerInfo = new TimerInfo();
             var exception = new Exception("Test exception");
-            
+
             _importDataMartHandlerMock
                 .Setup(h => h.Handle(_configuration.DataMart))
                 .ThrowsAsync(exception);
@@ -192,10 +186,9 @@ namespace DAS.DigitalEngagement.EmailIntegration.UnitTests.Functions
 
             // Assert
             _reportServiceMock.Verify(
-                r => r.SaveReportToBlobAndNotifyAsync(
+                r => r.SaveReportToBlobAsync(
                     It.Is<string>(s => s.Contains("Unable to import custom object Lead")),
-                    It.Is<string>(s => s.StartsWith("Data-Mart/Lead/Import-")),
-                    "Email Integration - Failed"),
+                    It.Is<string>(s => s.StartsWith("Data-Mart/Lead/Import-"))),
                 Times.Once);
         }
     }

@@ -1,20 +1,22 @@
 ﻿using Azure.Core;
 using Azure.Identity;
 using Azure.Storage.Blobs;
-using DAS.DigitalEngagement.Application.Handlers.Campaigns;
 using DAS.DigitalEngagement.Application.Handlers.Import.Interfaces;
 using DAS.DigitalEngagement.Application.Import.Handlers;
-using DAS.DigitalEngagement.Application.Repositories;
-using DAS.DigitalEngagement.Application.Repositories.Interfaces;
+using DAS.DigitalEngagement.CampaignInterest.Data.Repositories.Interfaces;
 using DAS.DigitalEngagement.Application.Services;
+using DAS.DigitalEngagement.Application.PerformanceImport.Api;
+using DAS.DigitalEngagement.Application.PerformanceImport.Persistence;
+using DAS.DigitalEngagement.Application.PerformanceImport.Services;
 using DAS.DigitalEngagement.Application.Services.Interfaces;
-using DAS.DigitalEngagement.CampaignInterest.Data.Helpers;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using DAS.DigitalEngagement.Models.Infrastructure;
 using System.Configuration;
 using System.Diagnostics.CodeAnalysis;
-using Microsoft.Extensions.Options;
+using DAS.DigitalEngagement.Application.Handlers.CampaignToStaging;
+using DAS.DigitalEngagement.CampaignInterest.Data.Repositories;
+using DAS.DigitalEngagement.CampaignInterest.Data.Service;
+using DAS.DigitalEngagement.CampaignInterest.Data.Helpers;
 
 
 namespace DAS.DigitalEngagement.EmailIntegration.Extensions
@@ -30,11 +32,25 @@ namespace DAS.DigitalEngagement.EmailIntegration.Extensions
             services.AddTransient<IImportDataMartHandler, ImportDataMartHandler>();
             services.AddTransient<IImportService, ImportService>();
             services.AddTransient<IPayLoadMapper, PayLoadMapper>();
-            services.AddTransient<IEmailDomainChecker, EmailDomainChecker>();
 
-            services.AddTransient<IImportCampaignPerformanceHandler, ImportCampaignPerformanceHandler>();
-            services.AddTransient<IUnitOfWork, UnitOfWork>();
-            services.AddTransient<ICampaignService, CampaignService>();
+            services.AddTransient<IImportCampaignStagingHandler, ImportCampaignStagingHandler>();
+            services.AddTransient<ISendEligibilityService, SendEligibilityService>();
+            services.AddTransient<ICampaignImportMetadataRepository, CampaignImportMetadataRepository>();
+            services.AddTransient<IPerformanceDataClient, PerformanceDataClient>();
+            services.AddTransient<IPerformanceDataWriter, PerformanceDataWriter>();
+            services.AddTransient<IPerformanceImportService, PerformanceImportService>();
+            services.AddTransient<ISqlBulkInserter,SqlBulkInserter>();
+            services.AddTransient<ISqlConnectionFactory>(sp =>
+            {
+                var connectionString = configuration.GetSection("ConnectionString")["CampaignsDatabase"]
+                    ?? throw new ConfigurationErrorsException("CampaignsDatabase connection string is not configured");
+
+                var tokenCredential = sp.GetService<TokenCredential>();
+
+                return new SqlConnectionFactory(connectionString, tokenCredential);
+
+            });
+           
 
             services.AddTransient<IDataMartRepository, DataMartRepository>();
            
@@ -49,17 +65,9 @@ namespace DAS.DigitalEngagement.EmailIntegration.Extensions
             services.AddTransient<IChunkingService, ChunkingService>();
             services.AddTransient<ICsvService, CsvService>();
             services.AddTransient<IReportService, ReportService>();
-            services.AddNServiceBus(configuration);
-            services.AddTransient<INotificationService, NotificationService>();
+            services.AddTransient<IPerformanceImportReportService, PerformanceImportReportService>();
 
             services.AddSingleton(provider => new BlobServiceClient(azureBlobStorage));
-
-            // Add GovNotify configuration
-            services.AddSingleton<GovNotifyConfiguration>(sp => 
-                sp.GetRequiredService<IOptions<GovNotifyConfiguration>>().Value);
-            
-            // Register email notification service
-            services.AddTransient<IEmailNotificationService, EmailNotificationService>();
             
             return services;
         }
