@@ -59,10 +59,10 @@ namespace DAS.DigitalEngagement.Application.Services.UnitTests
                 }
             };
             var logger = new Mock<ILogger<ReportService>>();
-            var service = new ReportService(blobService.Object, logger.Object, Mock.Of<IEmailNotificationService>());
+            var service = new ReportService(blobService.Object, logger.Object);
 
             var reportContent = service.CreateImportSummaryReport(summary);
-            await service.SaveReportToBlobAndNotifyAsync(reportContent, "imports/run", "Email Integration");
+            await service.SaveReportToBlobAsync(reportContent, "imports/run");
 
             Assert.That(requestedPaths, Is.EqualTo(new[] { "Report/imports/run.report.txt" }));
             var report = savedFiles["Report/imports/run.report.txt"];
@@ -98,10 +98,10 @@ namespace DAS.DigitalEngagement.Application.Services.UnitTests
                     new BatchResultDetail { Status = BatchStatus.Completed, RejectedRows = new CsvService().ParseRejectedRows(csvText) }
                 }
             };
-            var service = new ReportService(blobService.Object, Mock.Of<ILogger<ReportService>>(), Mock.Of<IEmailNotificationService>());
+            var service = new ReportService(blobService.Object, Mock.Of<ILogger<ReportService>>());
 
             var reportContent = service.CreateImportSummaryReport(summary);
-            await service.SaveReportToBlobAndNotifyAsync(reportContent, "run", "Email Integration");
+            await service.SaveReportToBlobAsync(reportContent, "run");
 
             container.Verify(client => client.GetBlobClient(It.IsAny<string>()), Times.Once);
             blob.Verify(client => client.UploadAsync(It.IsAny<Stream>(), true, It.IsAny<CancellationToken>()), Times.Once);

@@ -68,7 +68,7 @@ public class PerformanceDataImporter(
             {
                 throw new InvalidOperationException("Performance data import handler returned a null summary.");
             }
-            
+
             logger.LogInformation("Performance data import completed successfully.");
             return (summary, null);
         }

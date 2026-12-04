@@ -13,7 +13,7 @@ public class EmailIntegration
     private readonly ApplicationConfiguration _configuration;
     private readonly IReportService _reportService;
 
-    public EmailIntegration(ILogger<EmailIntegration> logger, 
+    public EmailIntegration(ILogger<EmailIntegration> logger,
         IImportDataMartHandler importDataMartHandler,
         ApplicationConfiguration configuration,
         IReportService reportService)
@@ -39,7 +39,7 @@ public class EmailIntegration
 
         try
         {
-             var importSummary = await _importDataMartHandler.Handle(_configuration.DataMart);
+            var importSummary = await _importDataMartHandler.Handle(_configuration.DataMart);
 
             report = _reportService.CreateImportSummaryReport(importSummary);
             _logger.LogInformation("Import Summary: {ImportSummary}", importSummary.ToString());

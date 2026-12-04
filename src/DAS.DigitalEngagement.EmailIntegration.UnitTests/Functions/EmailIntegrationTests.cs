@@ -148,13 +148,13 @@ namespace DAS.DigitalEngagement.EmailIntegration.UnitTests.Functions
                 TotalRecordsFromDb = 100,
                 BatchResults = new List<BatchResultDetail>()
             };
-            
+
             var expectedReport = "test report content";
-            
+
             _importDataMartHandlerMock
                 .Setup(h => h.Handle(_configuration.DataMart))
                 .ReturnsAsync(importSummary);
-            
+
             _reportServiceMock
                 .Setup(r => r.CreateImportSummaryReport(importSummary))
                 .Returns(expectedReport);
@@ -176,7 +176,7 @@ namespace DAS.DigitalEngagement.EmailIntegration.UnitTests.Functions
             // Arrange
             var timerInfo = new TimerInfo();
             var exception = new Exception("Test exception");
-            
+
             _importDataMartHandlerMock
                 .Setup(h => h.Handle(_configuration.DataMart))
                 .ThrowsAsync(exception);
