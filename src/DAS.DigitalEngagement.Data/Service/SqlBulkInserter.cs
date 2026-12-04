@@ -233,8 +233,8 @@ public sealed class SqlBulkInserter(
         var quotedDestination = QuoteMultipartIdentifier(destinationTable);
         var quotedTemporaryTable = QuoteIdentifier(temporaryTable);
 
-        // NOSONAR: SQL parameters cannot bind identifiers; both identifiers are quoted and escaped.
-        await using (var createTable = new SqlCommand(
+        // SQL parameters cannot bind identifiers; both identifiers are quoted and escaped.
+        await using (var createTable = new SqlCommand( // NOSONAR
             $"SELECT TOP (0) * INTO {quotedTemporaryTable} FROM {quotedDestination};",
             connection,
             transaction))
@@ -266,8 +266,8 @@ public sealed class SqlBulkInserter(
             DROP TABLE {quotedTemporaryTable};
             """;
 
-        // NOSONAR: SQL parameters cannot bind identifiers; all table and column names are quoted and escaped.
-        await using var insertCommand = new SqlCommand(sql, connection, transaction);
+        // SQL parameters cannot bind identifiers; all table and column names are quoted and escaped.
+        await using var insertCommand = new SqlCommand(sql, connection, transaction); // NOSONAR
         insertCommand.CommandTimeout = Math.Max(1, timeoutSeconds);
         await insertCommand.ExecuteNonQueryAsync(cancellationToken);
     }
@@ -330,8 +330,8 @@ public sealed class SqlBulkInserter(
                 command.Parameters.Add(parameterName, SqlDbType.BigInt).Value = idBatch[index];
             }
 
-            // NOSONAR: destination is allowlisted and quoted; every ID is passed as a SQL parameter.
-            command.CommandText = $"SELECT [ID] FROM {quotedDestination} WHERE [ID] IN ({string.Join(", ", parameterNames)});";
+            // Destination is allowlisted and quoted; every ID is passed as a SQL parameter.
+            command.CommandText = $"SELECT [ID] FROM {quotedDestination} WHERE [ID] IN ({string.Join(", ", parameterNames)});"; // NOSONAR
 
             await using var reader = await command.ExecuteReaderAsync(cancellationToken);
             while (await reader.ReadAsync(cancellationToken))
