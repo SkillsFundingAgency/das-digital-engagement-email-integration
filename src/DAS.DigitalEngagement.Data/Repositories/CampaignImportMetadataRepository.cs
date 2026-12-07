@@ -1,101 +1,42 @@
-﻿using Dapper;
+﻿using DAS.DigitalEngagement.CampaignInterest.Data.Models;
+using DAS.DigitalEngagement.CampaignInterest.Data.Repositories.Interfaces;
 using DAS.DigitalEngagement.CampaignInterest.Data.Helpers;
-using DAS.DigitalEngagement.CampaignInterest.Data.Models;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Logging;
-using System.Data;
-using System.Diagnostics.CodeAnalysis;
 
 namespace DAS.DigitalEngagement.CampaignInterest.Data.Repositories;
 
-public interface ICampaignImportMetadataRepository
+public sealed class CampaignImportMetadataRepository(
+	ILogger<CampaignImportMetadataRepository> logger,
+	ISqlConnectionFactory connectionFactory) : ICampaignImportMetadataRepository
 {
-    Task<CampaignImportMetadata?> GetByIdAsync(int sendId);
-    Task<IEnumerable<CampaignImportMetadata>> GetAllAsync();
-    Task<IEnumerable<CampaignImportMetadata>> GetByIdsAsync(IEnumerable<int> sendIds);
-    Task<int> UpsertAsync(CampaignImportMetadata campaignImportMetadata);
-}
+	private const string Query = """
+		SELECT Id, SendID, CampaignID, IsImportComplete, ImportStartDate, ImportEndDate
+		FROM import.CampaignImportMetadata;
+		""";
 
-[ExcludeFromCodeCoverage]
-public class CampaignImportMetadataRepository(IDbConnectionFactory factory, ILogger<CampaignImportMetadataRepository> logger) : ICampaignImportMetadataRepository
-{
-    /// <summary>
-    /// Fetches the CampaignImportMetadata for a specific sendId using the stored procedure dbo.Usp_CampaignImportMetadata_Get.
-    /// </summary>
-    /// <param name="sendId">The ID of the send for which to fetch the metadata.</param>
-    /// <returns>The CampaignImportMetadata for the specified sendId, or null if not found.</returns>
-    public async Task<CampaignImportMetadata?> GetByIdAsync(int sendId)
-    {
-        const string storedProcedure = "dbo.Usp_CampaignImportMetadata_Get";
+	public async Task<IEnumerable<CampaignImportMetadata>> GetAllAsync(CancellationToken cancellationToken = default)
+	{
+		var results = new List<CampaignImportMetadata>();
+		await using var connection = await connectionFactory.CreateConnectionAsync(cancellationToken);
+		await connection.OpenAsync(cancellationToken);
+		await using var command = new SqlCommand(Query, connection);
+		await using var reader = await command.ExecuteReaderAsync(cancellationToken);
 
-        logger.LogInformation("Fetching CampaignImportMetadata by SendId {SendId} using stored procedure {StoredProcedure}", sendId, storedProcedure);
+		while (await reader.ReadAsync(cancellationToken))
+		{
+			results.Add(new CampaignImportMetadata
+			{
+				Id = reader.GetInt32(reader.GetOrdinal("Id")),
+				SendId = reader.GetInt32(reader.GetOrdinal("SendID")),
+				CampaignId = reader.IsDBNull(reader.GetOrdinal("CampaignID")) ? null : reader.GetInt32(reader.GetOrdinal("CampaignID")),
+				IsImportComplete = reader.GetBoolean(reader.GetOrdinal("IsImportComplete")),
+				ImportStartDate = reader.GetDateTime(reader.GetOrdinal("ImportStartDate")),
+				ImportEndDate = reader.IsDBNull(reader.GetOrdinal("ImportEndDate")) ? null : reader.GetDateTime(reader.GetOrdinal("ImportEndDate"))
+			});
+		}
 
-        using var connection = (SqlConnection)await factory.CreateConnectionAsync();
-        await connection.OpenAsync();
-
-        var result = await connection.QuerySingleOrDefaultAsync<CampaignImportMetadata>(storedProcedure, new { SendIds = sendId.ToString() }, commandType: CommandType.StoredProcedure);
-
-        await connection.CloseAsync();
-        return result;
-    }
-
-    public async Task<IEnumerable<CampaignImportMetadata>> GetAllAsync()
-    {
-        const string storedProcedure = "dbo.Usp_CampaignImportMetadata_Get";
-
-        logger.LogInformation("Fetching all CampaignImportMetadata using stored procedure {StoredProcedure}", storedProcedure);
-
-        using var connection = (SqlConnection)await factory.CreateConnectionAsync();
-        await connection.OpenAsync();
-
-        var result = await connection.QueryAsync<CampaignImportMetadata>(
-            storedProcedure, 
-            commandType: CommandType.StoredProcedure);
-
-        await connection.CloseAsync();
-        return result;
-    }
-
-    public async Task<IEnumerable<CampaignImportMetadata>> GetByIdsAsync(IEnumerable<int> sendIds)
-    {
-        const string storedProcedure = "dbo.Usp_CampaignImportMetadata_Get";
-        string idList = string.Join(",", sendIds);
-
-        logger.LogInformation("Fetching {Count} CampaignImportMetadata by sendIds using stored procedure {StoredProcedure}", sendIds.Count(), storedProcedure);
-
-        using var connection = (SqlConnection)await factory.CreateConnectionAsync();
-        await connection.OpenAsync();
-
-        var result = await connection.QueryAsync<CampaignImportMetadata>(storedProcedure, new { SendIds = idList }, commandType: CommandType.StoredProcedure);
-
-        await connection.CloseAsync();
-        return result;
-    }
-
-    public async Task<int> UpsertAsync(CampaignImportMetadata campaignImportMetadata)
-    {
-        ArgumentNullException.ThrowIfNull(campaignImportMetadata);
-
-        const string storedProcedure = "dbo.Usp_CampaignImportMetadata_Upsert";
-
-        logger.LogInformation("Upserting CampaignImportMetadata for SendId {SendId} using stored procedure {StoredProcedure}", campaignImportMetadata.SendId, storedProcedure);
-
-        using var connection = (SqlConnection)await factory.CreateConnectionAsync();
-        await connection.OpenAsync();
-
-        var rowId = await connection.ExecuteAsync(storedProcedure, new
-        {
-            campaignImportMetadata.SendId,
-            campaignImportMetadata.CampaignId,
-            campaignImportMetadata.IsImportComplete,
-            campaignImportMetadata.ImportStartDate,
-            campaignImportMetadata.ImportEndDate
-        }, commandType: CommandType.StoredProcedure);
-
-        await connection.CloseAsync();
-
-        logger.LogInformation("Upserted CampaignImportMetadata for SendId {SendId}, Campaign Import Metadata Id: {RowsId}", campaignImportMetadata.SendId, rowId);
-
-        return rowId;
-    }
+		logger.LogInformation("Retrieved {Count} campaign import metadata entries", results.Count);
+		return results;
+	}
 }

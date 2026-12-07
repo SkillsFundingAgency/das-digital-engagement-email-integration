@@ -1,258 +1,163 @@
-﻿using DAS.DigitalEngagement.Application.Handlers.Campaigns;
+using DAS.DigitalEngagement.Application.Handlers.CampaignToStaging;
+using DAS.DigitalEngagement.Application.PerformanceImport.Handlers;
+using DAS.DigitalEngagement.Application.Services.Interfaces;
 using DAS.DigitalEngagement.EmailIntegration.Functions;
-using DAS.DigitalEngagement.Models.Infrastructure;
+using DAS.DigitalEngagement.Models.PerformanceImport;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Extensions.Logging;
 using Moq;
+using NUnit.Framework;
 using System;
-using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 
 namespace DAS.DigitalEngagement.EmailIntegration.UnitTests.Functions;
 
+[TestFixture]
 public class PerformanceDataImporterTests
 {
-    private readonly Mock<ILogger<PerformanceDataImporter>> _loggerMock;
-    private readonly Mock<IImportCampaignPerformanceHandler> _importCampaignPerformanceHandlerMock;
-    private ApplicationConfiguration _configuration;
-    private static readonly int[] TemplatedUploadIds = new[] { 1 };
-    public PerformanceDataImporterTests()
+    private Mock<IImportCampaignStagingHandler> _importCampaignStagingHandlerMock = null!;
+    private Mock<IPerformanceImportReportService> _performanceImportReportServiceMock = null!;
+    private Mock<IReportService> _reportServiceMock = null!;
+    private Mock<ILogger<PerformanceDataImporter>> _loggerMock = null!;
+    private PerformanceDataImporter _sut = null!;
+
+    [SetUp]
+    public void SetUp()
     {
+        _importCampaignStagingHandlerMock = new Mock<IImportCampaignStagingHandler>();
+        _performanceImportReportServiceMock = new Mock<IPerformanceImportReportService>();
+        _reportServiceMock = new Mock<IReportService>();
         _loggerMock = new Mock<ILogger<PerformanceDataImporter>>();
-        _importCampaignPerformanceHandlerMock = new Mock<IImportCampaignPerformanceHandler>();
-        _configuration = new ApplicationConfiguration
+        _importCampaignStagingHandlerMock
+            .Setup(x => x.Handle(It.IsAny<CancellationToken>()))
+            .Returns(Task.FromResult(new PerformanceImportReportSummary
+            {
+                StartedAtUtc = DateTimeOffset.UtcNow.AddMinutes(-1),
+                EndedAtUtc = DateTimeOffset.UtcNow,
+                Status = PerformanceImportStatus.Completed,
+                EligibleSends = 1
+            }));
+        _performanceImportReportServiceMock
+            .Setup(x => x.CreatePerformanceImportReport(It.IsAny<PerformanceImportReportSummary>()))
+            .Returns("report-content");
+        _reportServiceMock
+            .Setup(x => x.SaveReportToBlobInternalAsync(It.IsAny<string>(), It.IsAny<string>()))
+            .ReturnsAsync("https://example.test/report.txt");
+
+        _sut = new PerformanceDataImporter(
+            _importCampaignStagingHandlerMock.Object,
+            _performanceImportReportServiceMock.Object,
+            _reportServiceMock.Object,
+            _loggerMock.Object);
+    }
+
+    [Test]
+    public async Task Run_InvokesHandler_AndLogsSuccess_WhenImportCompletes()
+    {
+        // Arrange
+        var timerInfo = new TimerInfo();
+
+        // Act
+        await _sut.Run(timerInfo, CancellationToken.None);
+
+        // Assert
+        _importCampaignStagingHandlerMock.Verify(x => x.Handle(CancellationToken.None), Times.Once);
+        _performanceImportReportServiceMock.Verify(x => x.CreatePerformanceImportReport(It.IsAny<PerformanceImportReportSummary>()), Times.Once);
+        _reportServiceMock.Verify(x => x.SaveReportToBlobInternalAsync(
+                "report-content",
+                It.Is<string>(name => name.StartsWith("Performance-Import/Import-"))),
+            Times.Once);
+        _loggerMock.Verify(
+            x => x.Log(
+                LogLevel.Information,
+                It.IsAny<EventId>(),
+                It.Is<It.IsAnyType>((state, _) => state.ToString()!.Contains("Performance data import started at")),
+                It.IsAny<Exception?>(),
+                It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+            Times.Once);
+        _loggerMock.Verify(
+            x => x.Log(
+                LogLevel.Information,
+                It.IsAny<EventId>(),
+                It.Is<It.IsAnyType>((state, _) => state.ToString()!.Contains("Performance data import summary: status Completed")),
+                It.IsAny<Exception?>(),
+                It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+            Times.Once);
+        _loggerMock.Verify(
+            x => x.Log(
+                LogLevel.Information,
+                It.IsAny<EventId>(),
+                It.Is<It.IsAnyType>((state, _) => state.ToString()!.Contains("Performance data import finished at")),
+                It.IsAny<Exception?>(),
+                It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+            Times.Once);
+    }
+
+    [Test]
+    public async Task Run_ThrowsInvalidOperationException_WhenHandlerFails()
+    {
+        // Arrange
+        var timerInfo = new TimerInfo();
+        var innerException = new InvalidOperationException("Import failed");
+        _importCampaignStagingHandlerMock
+            .Setup(x => x.Handle(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(innerException);
+
+        // Act
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => _sut.Run(timerInfo, CancellationToken.None));
+
+        // Assert
+        Assert.That(exception!.Message, Does.StartWith("Performance data import failed after "));
+        Assert.That(exception.InnerException, Is.SameAs(innerException));
+        _importCampaignStagingHandlerMock.Verify(x => x.Handle(CancellationToken.None), Times.Once);
+        _reportServiceMock.Verify(x => x.SaveReportToBlobInternalAsync(
+                It.Is<string>(report => report.Contains("Performance Data Import failed")),
+                It.Is<string>(name => name.StartsWith("Performance-Import/Import-"))),
+            Times.Once);
+        _loggerMock.Verify(
+            x => x.Log(
+                LogLevel.Information,
+                It.IsAny<EventId>(),
+                It.Is<It.IsAnyType>((state, _) => state.ToString()!.Contains("Performance data import finished at")),
+                It.IsAny<Exception?>(),
+                It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+            Times.Once);
+    }
+
+    [Test]
+    public async Task Run_WhenImportFailsWithSummary_SavesStructuredFailureReport()
+    {
+        var timerInfo = new TimerInfo();
+        var summary = new PerformanceImportReportSummary
         {
-            ConnectionString = new ConnectionString { DataMart = "", CampaignsDatabase = "TestConnectionString" },
-            EmailMarketingApi = new EmailMarketingApi
-            {
-                ApiBaseUrl = "https://api.test.com",
-                ApiKey = "TestClientId",
-                ApiRetryCount = 3,
-                ChunkSizeKB = 1024
-            },
-            DataMart = new List<DataMartSettings>
-                {
-                    new DataMartSettings
-                    {
-                        ViewName = "TestView",
-                        ObjectName = "TestObject",
-                        FieldMapping = "TestFieldMapping",
-                        TemplatedUploadId = TemplatedUploadIds
-                    }
-                },
-            GovNotifyConfiguration = new GovNotifyConfiguration
-            {
-                MonitoringReportTemplateId = "TestTemplateId",
-                RecipientEmailAddresses = new List<string> { "test@example.com" }
-            }
+            Status = PerformanceImportStatus.Partial,
+            EligibleSends = 2,
+            FailureCount = 1,
+            StartedAtUtc = DateTimeOffset.UtcNow.AddMinutes(-1),
+            EndedAtUtc = DateTimeOffset.UtcNow,
+            Messages = ["Outer batch 1 had 1 failed groups."]
         };
-    }
 
-    [Test]
-    public async Task Run_LogsInformation_WhenNoException()
-    {
-        // Arrange
-        var loggerMock = new Mock<ILogger<PerformanceDataImporter>>();
-        var importHandlerMock = new Mock<IImportCampaignPerformanceHandler>();
-        var sut = new PerformanceDataImporter(importHandlerMock.Object, _configuration, loggerMock.Object);
-        var timerInfo = new TimerInfo();
-        // Act
-        await sut.Run(timerInfo);
-        // Assert
-        loggerMock.Verify(
-            x => x.Log(
-                LogLevel.Information,
-                It.IsAny<EventId>(),
-                It.Is<It.IsAnyType>((v, t) => v.ToString().Contains("Performance Data Importer started at")),
-                null,
-                It.IsAny<Func<It.IsAnyType, Exception, string>>()),
-            Times.Once);
-        loggerMock.Verify(
-            x => x.Log(
-                LogLevel.Information,
-                It.IsAny<EventId>(),
-                It.Is<It.IsAnyType>((v, t) => v.ToString().Contains("Performance data import ran successfully.")),
-                null,
-                It.IsAny<Func<It.IsAnyType, Exception, string>>()),
-            Times.Once);
-    }
-
-    [Test]
-    public async Task Run_LogsError_WhenHandlerThrowsException()
-    {
-        // Arrange
-        var loggerMock = new Mock<ILogger<PerformanceDataImporter>>();
-        var importHandlerMock = new Mock<IImportCampaignPerformanceHandler>();
-        importHandlerMock
+        _importCampaignStagingHandlerMock
             .Setup(x => x.Handle(It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new Exception("Handler failure"));
-        var sut = new PerformanceDataImporter(importHandlerMock.Object, _configuration, loggerMock.Object);
-        var timerInfo = new TimerInfo();
+            .ThrowsAsync(new PerformanceImportFailedException(
+                summary,
+                "failure",
+                new AggregateException(new InvalidOperationException("test"))));
 
-        // Act
-        await sut.Run(timerInfo);
+        _performanceImportReportServiceMock
+            .Setup(x => x.CreatePerformanceImportReport(summary))
+            .Returns("structured-failure-report");
 
-        // Assert
-        loggerMock.Verify(
-            x => x.Log(
-                LogLevel.Error,
-                It.IsAny<EventId>(),
-                It.Is<It.IsAnyType>((v, t) => v.ToString().Contains("Error importing performance data")),
-                It.IsAny<Exception>(),
-                It.IsAny<Func<It.IsAnyType, Exception, string>>()),
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => _sut.Run(timerInfo, CancellationToken.None));
+
+        Assert.That(exception, Is.Not.Null);
+        Assert.That(exception!.InnerException, Is.TypeOf<PerformanceImportFailedException>());
+        _performanceImportReportServiceMock.Verify(x => x.CreatePerformanceImportReport(summary), Times.Once);
+        _reportServiceMock.Verify(x => x.SaveReportToBlobInternalAsync(
+                "structured-failure-report",
+                It.Is<string>(name => name.StartsWith("Performance-Import/Import-"))),
             Times.Once);
     }
-
-    [Test]
-    public async Task Run_DoesNotThrow_WhenHandlerThrowsException()
-    {
-        // Arrange
-        var loggerMock = new Mock<ILogger<PerformanceDataImporter>>();
-        var importHandlerMock = new Mock<IImportCampaignPerformanceHandler>();
-        importHandlerMock
-            .Setup(x => x.Handle(It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new Exception("Handler failure"));
-        var sut = new PerformanceDataImporter(importHandlerMock.Object, _configuration, loggerMock.Object);
-        var timerInfo = new TimerInfo();
-
-        // Act & Assert - should not throw
-        Assert.DoesNotThrowAsync(async () => await sut.Run(timerInfo));
-    }
-
-    [Test]
-    public async Task Run_DoesNotLogSuccess_WhenHandlerThrowsException()
-    {
-        // Arrange
-        var loggerMock = new Mock<ILogger<PerformanceDataImporter>>();
-        var importHandlerMock = new Mock<IImportCampaignPerformanceHandler>();
-        importHandlerMock
-            .Setup(x => x.Handle(It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new Exception("Handler failure"));
-        var sut = new PerformanceDataImporter(importHandlerMock.Object, _configuration, loggerMock.Object);
-        var timerInfo = new TimerInfo();
-
-        // Act
-        await sut.Run(timerInfo);
-
-        // Assert
-        loggerMock.Verify(
-            x => x.Log(
-                LogLevel.Information,
-                It.IsAny<EventId>(),
-                It.Is<It.IsAnyType>((v, t) => v.ToString().Contains("Performance data import ran successfully")),
-                null,
-                It.IsAny<Func<It.IsAnyType, Exception, string>>()),
-            Times.Never);
-    }
-
-    [Test]
-    public async Task Run_LogsWarning_WhenTimerIsPastDue()
-    {
-        // Arrange
-        var loggerMock = new Mock<ILogger<PerformanceDataImporter>>();
-        var importHandlerMock = new Mock<IImportCampaignPerformanceHandler>();
-        var sut = new PerformanceDataImporter(importHandlerMock.Object, _configuration, loggerMock.Object);
-        var timerInfo = new TimerInfo { IsPastDue = true };
-        // Act
-        await sut.Run(timerInfo);
-        // Assert
-        loggerMock.Verify(
-            x => x.Log(
-                LogLevel.Warning,
-                It.IsAny<EventId>(),
-                It.Is<It.IsAnyType>((v, t) => v.ToString().Contains("Timer schedule status: overdue")),
-                null,
-                It.IsAny<Func<It.IsAnyType, Exception, string>>()),
-            Times.Once);
-    }
-
-    [Test]
-    public async Task Run_CallsHandlerHandle()
-    {
-        // Arrange
-        var loggerMock = new Mock<ILogger<PerformanceDataImporter>>();
-        var importHandlerMock = new Mock<IImportCampaignPerformanceHandler>();
-        var sut = new PerformanceDataImporter(importHandlerMock.Object, _configuration, loggerMock.Object);
-        var timerInfo = new TimerInfo();
-
-        // Act
-        await sut.Run(timerInfo);
-
-        // Assert
-        importHandlerMock.Verify(x => x.Handle(It.IsAny<CancellationToken>()), Times.Once);
-    }
-
-    [Test]
-    public async Task Run_LogsElapsedTime_Always()
-    {
-        // Arrange
-        var loggerMock = new Mock<ILogger<PerformanceDataImporter>>();
-        var importHandlerMock = new Mock<IImportCampaignPerformanceHandler>();
-        var sut = new PerformanceDataImporter(importHandlerMock.Object, _configuration, loggerMock.Object);
-        var timerInfo = new TimerInfo();
-
-        // Act
-        await sut.Run(timerInfo);
-
-        // Assert
-        loggerMock.Verify(
-            x => x.Log(
-                LogLevel.Information,
-                It.IsAny<EventId>(),
-                It.Is<It.IsAnyType>((v, t) => v.ToString().Contains("Performance data import finished in")),
-                null,
-                It.IsAny<Func<It.IsAnyType, Exception, string>>()),
-            Times.Once);
-    }
-
-    [Test]
-    public async Task Run_LogsElapsedTime_EvenWhenHandlerThrows()
-    {
-        // Arrange
-        var loggerMock = new Mock<ILogger<PerformanceDataImporter>>();
-        var importHandlerMock = new Mock<IImportCampaignPerformanceHandler>();
-        importHandlerMock
-            .Setup(x => x.Handle(It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new Exception("Handler failure"));
-        var sut = new PerformanceDataImporter(importHandlerMock.Object, _configuration, loggerMock.Object);
-        var timerInfo = new TimerInfo();
-
-        // Act
-        await sut.Run(timerInfo);
-
-        // Assert - finally block should still log elapsed time
-        loggerMock.Verify(
-            x => x.Log(
-                LogLevel.Information,
-                It.IsAny<EventId>(),
-                It.Is<It.IsAnyType>((v, t) => v.ToString().Contains("Performance data import finished in")),
-                null,
-                It.IsAny<Func<It.IsAnyType, Exception, string>>()),
-            Times.Once);
-    }
-
-    [Test]
-    public async Task Run_DoesNotLogOverdueWarning_WhenTimerIsNotPastDue()
-    {
-        // Arrange
-        var loggerMock = new Mock<ILogger<PerformanceDataImporter>>();
-        var importHandlerMock = new Mock<IImportCampaignPerformanceHandler>();
-        var sut = new PerformanceDataImporter(importHandlerMock.Object, _configuration, loggerMock.Object);
-        var timerInfo = new TimerInfo { IsPastDue = false };
-
-        // Act
-        await sut.Run(timerInfo);
-
-        // Assert
-        loggerMock.Verify(
-            x => x.Log(
-                LogLevel.Warning,
-                It.IsAny<EventId>(),
-                It.Is<It.IsAnyType>((v, t) => v.ToString().Contains("Timer schedule status: overdue")),
-                null,
-                It.IsAny<Func<It.IsAnyType, Exception, string>>()),
-            Times.Never);
-    }
-
 }
