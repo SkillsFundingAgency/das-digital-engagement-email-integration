@@ -18,10 +18,6 @@ The solution is an isolated-worker Azure Functions app containing two timer-trig
 
 Azure SQL connections authenticate using a chained token credential (Managed Identity, Azure CLI, Visual Studio Code, Visual Studio) scoped to the configured `TenantId`.
 
-Further detail can be found in:
-* [src/README.md](src/README.md) - OData to staging import design
-* [src/DAS.DigitalEngagement.EmailIntegration/readme.md](src/DAS.DigitalEngagement.EmailIntegration/readme.md) - project overview and architecture diagrams
-
 ## 🚀 Installation
 
 ### Pre-Requisites
