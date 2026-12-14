@@ -15,8 +15,8 @@ This Azure Functions solution is part of the Digital Engagement project. It keep
 ## How It Works
 The solution is an isolated-worker Azure Functions app containing two timer-triggered functions:
 
-* **EmailIntegration** (schedule `EmailIntegrationSchedule`, default daily) - reads each configured DataMart view, maps columns to e-shot fields using the configured `FieldMapping`, splits the data into CSV chunks (`ChunkSizeKB`) and uploads them to e-shot using templated uploads. An import summary report is written to blob storage under `Data-Mart/Lead/`.
-* **PerformanceDataImporter** (schedule `PerformanceDataImportSchedule`, default daily) - pages the e-shot OData API for sends completed at least `ImportWindowDays` ago, then bulk inserts the related data (e.g. campaigns, sends, send contacts, contacts, etc.) into staging tables in the Campaigns database using `SqlBulkCopy`. Already imported sends are tracked so they are not imported again. A performance import report is written to blob storage under `Performance-Import/`.
+* **EmailIntegration** (schedule `EmailIntegrationSchedule`, default daily) - reads each configured DataMart view, maps columns to e-shot fields using the configured `FieldMapping`, splits the data into CSV chunks (`ChunkSizeKB`) and uploads them to e-shot using templated uploads. An import summary report is written to the `email-integration-to-marketing-tool` blob container as `Report/Data-Mart/Lead/Import-{timestamp}.report.txt`.
+* **PerformanceDataImporter** (schedule `PerformanceDataImportSchedule`, default daily) - pages the e-shot OData API for sends completed at least `ImportWindowDays` ago, then bulk inserts the related data (e.g. campaigns, sends, send contacts, contacts, etc.) into staging tables in the Campaigns database using `SqlBulkCopy`. Already imported sends are tracked so they are not imported again. A performance import report is written to the `email-integration-to-marketing-tool` blob container as `Report/Performance-Import/Import-{timestamp}.report.txt`.
 
 ## 🚀 Installation
 
