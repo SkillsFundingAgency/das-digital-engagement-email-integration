@@ -4,8 +4,10 @@
 
 <img src="https://avatars.githubusercontent.com/u/9841374?s=200&v=4" align="right" alt="UK Government logo">
 
-![Build Status](https://dev.azure.com/sfa-gov-uk/Digital%20Apprenticeship%20Service/_apis/build/status%2Fdas-digital-engagement-email-integration?repoName=SkillsFundingAgency%2Fdas-digital-engagement-email-integration&branchName=main)
+[![Build Status](https://dev.azure.com/sfa-gov-uk/Digital%20Apprenticeship%20Service/_apis/build/status%2Fdas-digital-engagement-email-integration?repoName=SkillsFundingAgency%2Fdas-digital-engagement-email-integration&branchName=main)](https://sfa-gov-uk.visualstudio.com/Digital%20Apprenticeship%20Service/_build?definitionId=4225)
 [![Quality gate](https://sonarcloud.io/api/project_badges/quality_gate?project=SkillsFundingAgency_das-digital-engagement-email-integration)](https://sonarcloud.io/summary/new_code?id=SkillsFundingAgency_das-digital-engagement-email-integration)
+[![Jira Project](https://img.shields.io/badge/Jira-Project-blue)](https://skillsfundingagency.atlassian.net/jira/software/c/projects/P2/boards/686/backlog)
+[![Confluence Page](https://img.shields.io/badge/Confluence-Project-blue)](https://skillsfundingagency.atlassian.net/wiki/spaces/NDL/folder/4987027481)
 [![License](https://img.shields.io/badge/license-MIT-lightgrey.svg?longCache=true&style=flat-square)](https://en.wikipedia.org/wiki/MIT_License)
 
 This Azure Functions solution is part of the Digital Engagement project. It keeps the e-shot email marketing platform in sync with employer contact data held in the DataMart, and imports email campaign performance data from e-shot back into the Campaigns database for reporting.
