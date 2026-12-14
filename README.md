@@ -16,9 +16,7 @@ This Azure Functions solution is part of the Digital Engagement project. It keep
 The solution is an isolated-worker Azure Functions app containing two timer-triggered functions:
 
 * **EmailIntegration** (schedule `EmailIntegrationSchedule`, default daily) - reads each configured DataMart view, maps columns to e-shot fields using the configured `FieldMapping`, splits the data into CSV chunks (`ChunkSizeKB`) and uploads them to e-shot using templated uploads. An import summary report is written to blob storage under `Data-Mart/Lead/`.
-* **PerformanceDataImporter** (schedule `PerformanceDataImportSchedule`, default daily) - pages the e-shot OData API for sends completed at least `ImportWindowDays` ago, then bulk inserts the related campaigns, sends, send contacts and contacts into staging tables in the Campaigns database using `SqlBulkCopy`. Already imported sends are tracked so they are not imported again. A performance import report is written to blob storage under `Performance-Import/`.
-
-Azure SQL connections authenticate using a chained token credential (Managed Identity, Azure CLI, Visual Studio Code, Visual Studio) scoped to the configured `TenantId`.
+* **PerformanceDataImporter** (schedule `PerformanceDataImportSchedule`, default daily) - pages the e-shot OData API for sends completed at least `ImportWindowDays` ago, then bulk inserts the related data (e.g. campaigns, sends, send contacts, contacts, etc.) into staging tables in the Campaigns database using `SqlBulkCopy`. Already imported sends are tracked so they are not imported again. A performance import report is written to blob storage under `Performance-Import/`.
 
 ## 🚀 Installation
 
@@ -57,7 +55,7 @@ In the function project `DAS.DigitalEngagement.EmailIntegration`, if not exist a
 ```
 
 * `TenantId` - the Azure AD tenant used to acquire tokens for Azure SQL
-* `EmailIntegrationSchedule` / `PerformanceDataImportSchedule` - six-field CRON expressions; use a short interval (e.g. `0 */5 * * * *`) to trigger the functions while developing
+* `EmailIntegrationSchedule` / `PerformanceDataImportSchedule` - six-field CRON expressions 
 
 ### Running the tests
 ```
