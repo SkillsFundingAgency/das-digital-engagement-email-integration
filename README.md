@@ -57,11 +57,6 @@ In the function project `DAS.DigitalEngagement.EmailIntegration`, if not exist a
 * `TenantId` - the Azure AD tenant used to acquire tokens for Azure SQL
 * `EmailIntegrationSchedule` / `PerformanceDataImportSchedule` - six-field CRON expressions 
 
-### Running the tests
-```
-dotnet test src/DAS.DigitalEngagement.EmailIntegration.sln
-```
-
 ## Technologies
 * .NET 10
 * Azure Functions v4 (isolated worker)
